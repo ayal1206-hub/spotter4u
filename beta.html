@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>תוכנית אימון</title>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-firestore-compat.js"></script>
+<style>
+:root{--bg:#0f1218;--card:#1a1f2a;--line:#2a3142;--txt:#eef1f7;--muted:#9aa3b5;--acc:#4f8cff}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:520px;margin:0 auto;padding:20px 16px 60px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:24px;margin:8px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+[hidden]{display:none!important}
+input{background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:16px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opt{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--txt);font-size:15px;text-align:center;cursor:pointer}
+.opt.on{border-color:var(--acc);background:#1d2a44}
+button.main{background:var(--acc);color:#fff;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;font-size:15px}
+.big{font-size:32px;font-weight:700}
+.muted{color:var(--muted);font-size:14px}
+.row{display:flex;gap:8px}
+.day{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);list-style:none}
+.day:last-child{border-bottom:0}
+.day.done .name{text-decoration:line-through;opacity:.6}
+ul{margin:0;padding:0}
+.err{color:#ff8a8a;font-size:14px}
+.disc{color:var(--muted);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <h1>תוכנית אימון</h1>
+
+  <section class="card" id="a2hs" hidden>
+    <strong>להוספה למסך הבית</strong>
+    <div class="muted"><b>באייפון:</b> פתח את הקישור ב-Safari, לחץ על כפתור השיתוף, בחר "הוסף למסך הבית" ולחץ "הוסף".</div>
+    <div class="muted"><b>באנדרואיד:</b> פתח את הקישור ב-Chrome, לחץ על שלוש הנקודות, בחר "הוסף למסך הבית" או "התקן אפליקציה".</div>
+    <button class="ghost" id="a2hsClose">הבנתי</button>
+  </section>
+
+  <section class="card" id="loginBox" hidden>
+    <p class="muted" style="margin:0">התחבר עם Google כדי לשמור את הנתונים שלך.</p>
+    <button class="main" id="loginBtn">כניסה עם Google</button>
+    <div class="err" id="loginErr"></div>
+  </section>
+
+  <section class="card" id="wizard" hidden>
+    <div class="muted" id="stepLbl"></div>
+    <div id="stepBody" style="display:flex;flex-direction:column;gap:12px"></div>
+    <div class="row">
+      <button class="ghost" id="prevBtn" style="flex:1">חזרה</button>
+      <button class="main" id="nextBtn" style="flex:2">הבא</button>
+    </div>
+    <div class="err" id="wErr"></div>
+  </section>
+
+  <section id="home" hidden style="display:flex;flex-direction:column;gap:14px">
+    <section class="card">
+      <span class="muted">היעד היומי שלך</span>
+      <span class="big" id="kcalTarget"></span>
+      <span class="muted" id="tdeeLine"></span>
+    </section>
+    <section class="card">
+      <span class="muted">התוכנית השבועית (השבוע הנוכחי)</span>
+      <ul id="planList"></ul>
+    </section>
+    <section class="card">
+      <span class="muted">הליכה</span>
+      <span>10,000 צעדים ביום</span>
+    </section>
+    <div class="row">
+      <button class="ghost" id="editBtn" style="flex:1">עריכת נתונים</button>
+      <button class="ghost" id="outBtn" style="flex:1">יציאה</button>
+    </div>
+    <p class="disc">התוכנית כללית ואינה תחליף לייעוץ רפואי.</p>
+  </section>
+</main>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const CONFIG = {apiKey:"AIzaSyCAQllQuGQKnFW7EKOdUkGsKLC98n25QKU",authDomain:"gyming-3b2e2.firebaseapp.com",projectId:"gyming-3b2e2",storageBucket:"gyming-3b2e2.firebasestorage.app",messagingSenderId:"710946658138",appId:"1:710946658138:web:1514240315de42d23c8563"};
+  firebase.initializeApp(CONFIG);
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+
+  const STEPS = [
+    {key:"goal", title:"מה המטרה שלך?", type:"opts", opts:[["lose","ירידה במשקל"],["gain","עלייה במשקל"],["maintain","שמירה על המשקל"]]},
+    {key:"sessions", title:"כמה אימונים בשבוע?", type:"opts", opts:[[2,"2"],[3,"3"],[4,"4"],[5,"5"]]},
+    {key:"sex", title:"מין", type:"opts", opts:[["m","זכר"],["f","נקבה"]]},
+    {key:"age", title:"גיל", type:"num", min:10, max:100},
+    {key:"height", title:"גובה (ס״מ)", type:"num", min:100, max:230},
+    {key:"weight", title:"משקל (ק״ג)", type:"num", min:30, max:250},
+    {key:"act", title:"רמת פעילות ביום רגיל", type:"opts", opts:[[1.2,"כמעט בלי תנועה"],[1.375,"קצת תנועה"],[1.55,"פעיל כמה פעמים בשבוע"],[1.725,"פעיל כמעט כל יום"]]}
+  ];
+  const LIB = {
+    A:["סקוואט","שכיבות סמיכה","חתירה","פלנק"],
+    B:["דדליפט רומני","לחיצת כתפיים","משיכה","לאנג׳ים"],
+    U:["לחיצת חזה","חתירה","לחיצת כתפיים","כפיפות זרועות"],
+    L:["סקוואט","דדליפט רומני","לאנג׳ים","הרמות תאומים"]
+  };
+  const TITLE = {A:"כוח כל הגוף א", B:"כוח כל הגוף ב", U:"פלג עליון", L:"פלג תחתון"};
+  const PLANS = {2:["A","B"], 3:["A","B","A"], 4:["U","L","U","L"], 5:["U","L","U","L","A"]};
+
+  let uid = null, profile = null, ans = {}, step = 0, done = {};
+
+  const profileRef = u => db.collection("users").doc(u).collection("beta").doc("profile");
+  const stateRef = u => db.collection("users").doc(u).collection("beta").doc("state");
+
+  function showOnly(id){ ["loginBox","wizard","home"].forEach(x => { $(x).hidden = x !== id; }); }
+
+  function bmr(p){ return 10*p.weight + 6.25*p.height - 5*p.age + (p.sex === "m" ? 5 : -161); }
+  function tdee(p){ return Math.round(bmr(p) * p.act); }
+  function target(p){
+    const t = tdee(p);
+    return p.goal === "lose" ? t - 400 : p.goal === "gain" ? t + 300 : t;
+  }
+
+  function weekStartKey(){
+    const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - d.getDay());
+    return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  }
+
+  function renderStep(){
+    const s = STEPS[step];
+    $("stepLbl").textContent = "שאלה " + (step+1) + " מתוך " + STEPS.length;
+    const body = $("stepBody"); body.replaceChildren();
+    const h = document.createElement("h2");
+    h.textContent = s.title; h.style.margin = "0"; h.style.fontSize = "18px";
+    body.appendChild(h);
+    if (s.type === "opts") {
+      const g = document.createElement("div"); g.className = "opts";
+      s.opts.forEach(([v,l]) => {
+        const b = document.createElement("button");
+        b.className = "opt" + (ans[s.key] === v ? " on" : "");
+        b.textContent = l;
+        b.onclick = () => { ans[s.key] = v; renderStep(); };
+        g.appendChild(b);
+      });
+      body.appendChild(g);
+    } else {
+      const i = document.createElement("input");
+      i.type = "number"; i.inputMode = "decimal"; i.id = "numIn";
+      i.value = ans[s.key] != null ? ans[s.key] : "";
+      body.appendChild(i);
+    }
+    $("prevBtn").hidden = step === 0;
+    $("nextBtn").textContent = step === STEPS.length - 1 ? "סיום" : "הבא";
+    $("wErr").textContent = "";
+  }
+
+  $("nextBtn").onclick = async () => {
+    const s = STEPS[step];
+    if (s.type === "num") {
+      const v = Number($("numIn").value);
+      if (!(v >= s.min && v <= s.max)) { $("wErr").textContent = "הזן ערך בין " + s.min + " ל-" + s.max; return; }
+      ans[s.key] = v;
+    } else if (ans[s.key] === undefined) {
+      $("wErr").textContent = "בחר אפשרות"; return;
+    }
+    if (step < STEPS.length - 1) { step++; renderStep(); return; }
+    try {
+      await profileRef(uid).set(Object.assign({}, ans, {updatedAt: firebase.firestore.FieldValue.serverTimestamp()}));
+      profile = Object.assign({}, ans);
+      showHome();
+    } catch (e) {
+      $("wErr").textContent = "השמירה נכשלה: " + e.message;
+    }
+  };
+
+  $("prevBtn").onclick = () => { if (step > 0) { step--; renderStep(); } };
+
+  function renderPlan(){
+    const wk = weekStartKey();
+    const list = PLANS[profile.sessions] || PLANS[3];
+    const ul = $("planList"); ul.replaceChildren();
+    list.forEach((code, i) => {
+      const k = wk + "-" + i;
+      const isDone = !!done[k];
+      const li = document.createElement("li");
+      li.className = "day" + (isDone ? " done" : "");
+      const info = document.createElement("div"); info.style.flex = "1";
+      const name = document.createElement("div"); name.className = "name"; name.style.fontWeight = "600";
+      name.textContent = "אימון " + (i+1) + ": " + TITLE[code];
+      const ex = document.createElement("div"); ex.className = "muted"; ex.textContent = LIB[code].join(" · ");
+      info.append(name, ex);
+      const b = document.createElement("button");
+      b.className = isDone ? "opt on" : "opt";
+      b.textContent = isDone ? "✓ בוצע" : "סיימתי";
+      b.onclick = () => setDone(k, !isDone);
+      li.append(info, b);
+      ul.appendChild(li);
+    });
+  }
+
+  async function setDone(k, v){
+    done[k] = v;
+    renderPlan();
+    try { await stateRef(uid).set({done: done}, {merge: true}); } catch (e) {}
+  }
+
+  function showHome(){
+    showOnly("home");
+    $("kcalTarget").textContent = target(profile).toLocaleString("he-IL") + " קלוריות";
+    $("tdeeLine").textContent = "תחזוקה משוערת: " + tdee(profile).toLocaleString("he-IL") + " קלוריות ביום";
+    renderPlan();
+  }
+
+  function showWizard(){
+    showOnly("wizard");
+    renderStep();
+  }
+
+  $("loginBtn").onclick = () => {
+    $("loginErr").textContent = "";
+    auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => { $("loginErr").textContent = "הכניסה נכשלה: " + e.message; });
+  };
+
+  (function(){
+    let installed = false;
+    try { installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; } catch (e) {}
+    let dismissed = false;
+    try { dismissed = localStorage.getItem("a2hsDismissed") === "1"; } catch (e) {}
+    if (!installed && !dismissed) $("a2hs").hidden = false;
+    $("a2hsClose").onclick = () => {
+      $("a2hs").hidden = true;
+      try { localStorage.setItem("a2hsDismissed", "1"); } catch (e) {}
+    };
+  })();
+
+  $("editBtn").onclick = () => { ans = Object.assign({}, profile); step = 0; showWizard(); };
+  $("outBtn").onclick = () => { auth.signOut(); };
+
+  auth.onAuthStateChanged(async u => {
+    if (!u) { uid = null; showOnly("loginBox"); return; }
+    uid = u.uid;
+    try {
+      const snap = await profileRef(uid).get();
+      if (snap.exists) {
+        profile = snap.data();
+        const st = await stateRef(uid).get();
+        done = (st.exists && st.data().done) || {};
+        showHome();
+      } else {
+        ans = {}; step = 0; showWizard();
+      }
+    } catch (e) {
+      showOnly("loginBox");
+      $("loginErr").textContent = "שגיאה בטעינה: " + e.message;
+    }
+  });
+})();
+</script>
+</body>
+</html>

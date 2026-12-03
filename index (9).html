@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e141c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="תוכנית איל">
+<title>תוכנית איל</title>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.14.1/firebase-firestore-compat.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Heebo:wght@400;500;700&display=swap">
+<style>
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --surface2:#e9edf3; --fg:#14202e; --muted:#5b6878; --line:#d6dde7;
+  --strength:#e2711d; --strength-bg:#fde6d3; --swim:#1f6fd1; --swim-bg:#dbe9fb; --rest:#2f9a55; --rest-bg:#dcf2e3;
+  --flame:#f05a28; --done:#2f9a55; --bad:#c2412d;
+  --f-display:"Rubik",system-ui,sans-serif; --f-body:"Heebo",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e141c; --surface:#16202b; --surface2:#1e2a37; --fg:#e8eef5; --muted:#93a1b2; --line:#2a3846;
+  --strength:#ff9447; --strength-bg:#3a2617; --swim:#5aa2ff; --swim-bg:#152a44; --rest:#5fd187; --rest-bg:#163222;
+  --flame:#ff7a45; --done:#5fd187; --bad:#ff8a73; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e141c; --surface:#16202b; --surface2:#1e2a37; --fg:#e8eef5; --muted:#93a1b2; --line:#2a3846;
+  --strength:#ff9447; --strength-bg:#3a2617; --swim:#5aa2ff; --swim-bg:#152a44; --rest:#5fd187; --rest-bg:#163222;
+  --flame:#ff7a45; --done:#5fd187; --bad:#ff8a73; color-scheme:dark}
+*{box-sizing:border-box}
+html{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.5;direction:rtl}
+.wrap{max-width:560px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:16px}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.top h1{font-size:26px;font-weight:800}
+.top .date{color:var(--muted);font-size:14px}
+.note{font-size:13px;color:var(--muted);background:var(--surface2);border-radius:10px;padding:8px 12px}
+.streaks{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:10px}
+.emo{display:inline-flex;vertical-align:middle;width:44px;height:51px;animation:pop .4s ease;transform-origin:bottom}
+.emo.dim{opacity:.35;filter:grayscale(1)}
+.emo svg{width:100%;height:100%}
+@keyframes pop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
+.st{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.st .n{font-family:var(--f-display);font-size:34px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.st.main .n{color:var(--flame);font-size:44px}
+.st .l{font-size:12.5px;color:var(--muted)}
+.feedback{font-family:var(--f-display);font-weight:500;font-size:16px}
+[hidden]{display:none!important}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.today{border-width:2px}
+.today.t-strength{border-color:var(--strength)} .today.t-swim{border-color:var(--swim)} .today.t-rest{border-color:var(--rest)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;border-radius:999px;padding:3px 10px;width:fit-content}
+.t-strength .tag{background:var(--strength-bg);color:var(--strength)} .t-swim .tag{background:var(--swim-bg);color:var(--swim)} .t-rest .tag{background:var(--rest-bg);color:var(--rest)}
+.today h2{font-size:22px;font-weight:700}
+.meta{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--muted);font-size:14px}
+.ex{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ex label{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:center;padding:9px 10px;border-radius:10px;background:var(--surface2);cursor:pointer}
+.ex .sr{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ex input:checked + span{text-decoration:line-through;color:var(--muted)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--done);margin:0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button{font-family:var(--f-display);font-weight:700;font-size:15px;border:0;border-radius:12px;padding:12px 16px;cursor:pointer;background:var(--surface2);color:var(--fg)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--swim);outline-offset:2px}
+button.primary{background:var(--fg);color:var(--bg);flex:1}
+button.isdone{background:var(--done);color:#fff}
+.red{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted)}
+.num-in{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.num-in input[type=number]{font-family:var(--f-display);font-size:22px;font-weight:700;width:11ch;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:var(--fg);font-variant-numeric:tabular-nums;text-align:center}
+.bar{height:12px;border-radius:999px;background:var(--surface2);overflow:hidden}
+.bar > i{display:block;height:100%;background:var(--rest);border-radius:999px;transition:width .3s}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.day{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border-radius:12px;background:var(--surface2);font-size:12px;min-width:0;cursor:pointer;border:0;font-family:inherit;color:var(--fg)}
+.day.is-today .dn{color:var(--flame)}
+.day.is-sel{outline:2px solid var(--fg)}
+.weeknav{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.weeknav button{padding:8px 12px;font-size:14px}
+.weeknav .wl{font-size:13px;color:var(--muted)}
+.preview{font-size:13px;color:var(--muted);background:var(--surface2);border-radius:10px;padding:6px 10px;width:fit-content}
+.backtoday{background:transparent;color:var(--swim);padding:0;font-size:14px}
+.day .dn{font-family:var(--f-display);font-weight:700;font-size:13px}
+.dot{width:14px;height:14px;border-radius:50%;border:2px solid var(--muted)}
+.dot.k-strength{border-color:var(--strength)} .dot.k-swim{border-color:var(--swim)} .dot.k-rest{border-color:var(--rest)}
+.dot.ok.k-strength{background:var(--strength)} .dot.ok.k-swim{background:var(--swim)} .dot.ok.k-rest{background:var(--rest)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.rules{margin:0;padding-inline-start:18px;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.hint{font-size:13px;color:var(--muted)}
+.kcal{display:flex;flex-direction:column;gap:6px}
+.kcal .big{font-family:var(--f-display);font-size:34px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.kcal .why{font-size:14px;color:var(--muted)}
+.kcal ul{margin:0;padding-inline-start:18px;display:flex;flex-direction:column;gap:2px;font-size:14px}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kv div{background:var(--surface2);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.kv b{font-family:var(--f-display);font-size:20px;font-variant-numeric:tabular-nums}
+.kv span{font-size:12.5px;color:var(--muted)}
+.pos{color:var(--done)} .neg{color:var(--bad)}
+.weigh{display:flex;gap:12px;align-items:center;padding:8px;border-radius:12px;background:var(--surface2)}
+.weigh img{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:0 0 64px;background:var(--line)}
+.weigh .wt{font-family:var(--f-display);font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
+.weigh .wd{font-size:13px;color:var(--muted)}
+#chart{min-height:40px;direction:ltr}
+#chart text{font-family:var(--f-body);font-size:12px;fill:var(--muted)}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;position:sticky;top:0;z-index:5;background:var(--bg);padding-block:6px}
+.tabs button{padding:10px 8px;font-size:14px}
+.tabs button[aria-selected="true"]{background:var(--fg);color:var(--bg)}
+.page{display:none;flex-direction:column;gap:16px}
+.page.on{display:flex}
+@media (max-width:420px){.streaks{grid-template-columns:1fr 1fr}.st.main{grid-column:1/-1}}
+@media (prefers-reduced-motion:reduce){.bar > i{transition:none}}
+</style>
+<script>
+(function(){
+  function draw(n){const c=document.createElement("canvas");c.width=c.height=n;const x=c.getContext("2d");
+    x.fillStyle="#0e141c";x.fillRect(0,0,n,n);const r=n*0.3,w=n*0.11,cx=n/2,g=0.1;
+    [["#ff9447",-Math.PI/2],["#5aa2ff",Math.PI/6],["#5fd187",5*Math.PI/6]].forEach(([col,s])=>{x.beginPath();x.strokeStyle=col;x.lineWidth=w;x.arc(cx,cx,r,s+g,s+2*Math.PI/3-g);x.stroke()});
+    x.beginPath();x.fillStyle="#e8eef5";x.arc(cx,cx,n*0.09,0,2*Math.PI);x.fill();return c.toDataURL("image/png")}
+  const add=(rel,href,extra)=>{const l=document.createElement("link");l.rel=rel;l.href=href;if(extra)Object.assign(l,extra);document.head.appendChild(l)};
+  const i180=draw(180),i512=draw(512);
+  add("apple-touch-icon",i180);add("icon",i180);
+  const m={name:"תוכנית איל",short_name:"תוכנית איל",lang:"he",dir:"rtl",start_url:location.href.split("#")[0],display:"standalone",background_color:"#0e141c",theme_color:"#0e141c",icons:[{src:i512,sizes:"512x512",type:"image/png"}]};
+  add("manifest",URL.createObjectURL(new Blob([JSON.stringify(m)],{type:"application/manifest+json"})));
+})();
+</script>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div><h1 id="hello">בוקר טוב, איל</h1><div class="date" id="dateLbl"></div></div>
+  </header>
+
+  <div class="note" id="storeNote" hidden></div>
+
+  <nav class="tabs" aria-label="עמודים">
+    <button type="button" data-p="today" aria-selected="true">היום</button>
+    <button type="button" data-p="food" aria-selected="false">תזונה</button>
+    <button type="button" data-p="progress" aria-selected="false">התקדמות</button>
+  </nav>
+
+  <!-- ===== עמוד: היום ===== -->
+  <div class="page on" id="pg-today">
+    <section class="streaks" aria-label="רצפים">
+      <div class="st main"><span class="n"><span id="planStreak">0</span></span><span class="l">ימים ברצף לפי התוכנית</span></div>
+      <div class="st"><span class="n" id="stepStreak">0</span><span class="l">ימים ברצף מעל 10,000 צעדים</span></div>
+      <div class="st"><span class="n" id="weekCount">0/4</span><span class="l">אימונים השבוע</span></div>
+    </section>
+    <div class="feedback" id="feedback"></div>
+    <section class="card" id="weighRemind" hidden>
+      <div id="weighRemindTxt"></div>
+      <div class="row"><button type="button" id="weighGo">לשקילה</button></div>
+    </section>
+    <section class="card" id="pushCard">
+      <div class="hint">התראה ביום ראשון ב-07:00 לשקילה. באייפון: צריך להוסיף את האתר למסך הבית (שתף ← הוסף למסך הבית), ואז לאשר התראות.</div>
+      <div class="row"><button type="button" id="pushOn">אפשר התראות</button></div>
+    </section>
+
+    <section class="card" aria-labelledby="weekH">
+      <div class="weeknav"><button type="button" id="prevW" aria-label="שבוע קודם">→ שבוע קודם</button><span class="wl" id="weekLbl"></span><button type="button" id="nextW" aria-label="שבוע הבא">שבוע הבא ←</button></div>
+      <div class="week" id="week"></div>
+      <div class="hint">לוחצים על יום כדי לראות מה מתוכנן בו.</div>
+      <div class="legend"><span><i class="dot k-strength ok"></i>כוח</span><span><i class="dot k-swim ok"></i>שחייה</span><span><i class="dot k-rest ok"></i>מנוחה / הליכה</span><span><i class="dot"></i>עוד לא בוצע</span></div>
+    </section>
+
+    <section class="card today" id="todayCard">
+      <div class="row" style="justify-content:space-between"><span class="tag" id="tTag"></span><button type="button" class="backtoday" id="backToday" hidden>חזרה להיום</button></div>
+      <span class="preview" id="previewNote" hidden>תצוגה מקדימה: יום עתידי</span>
+      <h2 id="tTitle"></h2>
+      <div class="meta" id="tMeta"></div>
+      <ul class="ex" id="tEx"></ul>
+      <label class="red"><input type="checkbox" id="redDay"> המוכנות בשעון באדום היום (מחליפים להליכה)</label>
+      <label class="red" id="skipRow"><input type="checkbox" id="skipDay"> לא מתאמן היום (יעד קלוריות של יום מנוחה)</label>
+      <div class="row" style="align-items:center"><label class="hint" for="swapSel">החלפת אימון ליום הזה:</label><select id="swapSel" aria-label="החלפת אימון ליום הזה"></select></div>
+      <div class="row"><button class="primary" id="doneBtn" type="button">סיימתי את האימון</button></div>
+    </section>
+
+    <section class="card" aria-labelledby="stepsH">
+      <h3 id="stepsH">צעדים</h3>
+      <div class="num-in">
+        <input id="stepsInput" type="number" inputmode="numeric" min="0" step="100" placeholder="0" aria-label="מספר צעדים">
+        <button type="button" id="hit8k">עברתי 10,000</button>
+      </div>
+      <div class="bar" aria-hidden="true"><i id="stepsBar" style="width:0%"></i></div>
+      <div class="hint" id="stepsHint">היעד: 10,000. הצעדים מתעדכנים אוטומטית מהשעון דרך קיצור הדרך.</div>
+    </section>
+
+    <section class="card" aria-labelledby="rulesH">
+      <h3 id="rulesH">כללים קבועים</h3>
+      <ul class="rules">
+        <li>כל בוקר לבדוק מוכנות. אדום = הליכה במקום אימון.</li>
+        <li>כוח: לעצור כל סט כשנשארות 1–2 חזרות. בלי כשל.</li>
+        <li>שחייה: בעיטה קלה מהירך, בלי בעיטת חזה, בלי דחיפה חזקה מהקיר.</li>
+        <li>ברך: בלי קפיצות, בלי סיבובים, בלי כיפוף עמוק תחת משקל.</li>
+        <li>קלוריות: יום אימון 1,850–2,050, יום מנוחה 1,650–1,800. חלבון 180–200 גרם.</li>
+        <li>שינה: לפחות 7.5 שעות.</li>
+      </ul>
+    </section>
+  </div>
+
+  <!-- ===== עמוד: תזונה ===== -->
+  <div class="page" id="pg-food">
+    <section class="card" aria-labelledby="foodDayH">
+      <h3 id="foodDayH">בחר יום לתיעוד</h3>
+      <div class="weeknav"><button type="button" id="prevWF" aria-label="שבוע קודם">→ שבוע קודם</button><span class="wl" id="weekLblF"></span><button type="button" id="nextWF" aria-label="שבוע הבא">שבוע הבא ←</button></div>
+      <div class="week" id="weekF" style="margin-top:8px"></div>
+      <div class="row" style="justify-content:space-between;margin-top:8px"><span class="hint" id="foodDayHint"></span><button type="button" class="backtoday" id="backTodayF" hidden>חזרה להיום</button></div>
+    </section>
+
+    <section class="card kcal" aria-labelledby="kcalH">
+      <h3 id="kcalH">קלוריות</h3>
+      <div class="big" id="kcalBig"></div>
+      <div class="why" id="kcalWhy"></div>
+      <ul id="kcalTips"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="logH">
+      <h3 id="logH">סוף יום – קלוריות</h3>
+      <div class="num-in">
+        <label class="hint" for="kcalInput">קלוריות שאכלתי היום</label>
+        <input id="kcalInput" type="number" inputmode="numeric" min="0" step="10" placeholder="0" aria-label="קלוריות שנצרכו">
+        <button type="button" id="kcalSave">שמור</button>
+      </div>
+      <div class="hint" id="logHint"></div>
+    </section>
+
+    <section class="card" aria-labelledby="protH">
+      <h3 id="protH">חלבון היום (גרם)</h3>
+      <div class="num-in">
+        <label class="hint" for="proteinInput">חלבון שאכלתי היום</label>
+        <input id="proteinInput" type="number" inputmode="numeric" min="0" step="5" placeholder="0" aria-label="חלבון בגרמים">
+        <button type="button" id="proteinSave">שמור</button>
+      </div>
+      <div class="hint" id="proteinHint"></div>
+    </section>
+
+    <section class="card" aria-labelledby="wsumH">
+      <h3 id="wsumH">סיכום שבועי</h3>
+      <div class="kv" id="wsum"></div>
+      <div class="hint" id="wsumNote"></div>
+    </section>
+  </div>
+
+  <!-- ===== עמוד: התקדמות ===== -->
+  <div class="page" id="pg-progress">
+    <section class="card" aria-labelledby="wtH">
+      <h3 id="wtH">שקילה</h3>
+      <div class="num-in">
+        <label class="hint" for="weightInput">משקל גוף (ק״ג)</label>
+        <input id="weightInput" type="number" inputmode="decimal" min="0" step="0.1" placeholder="0.0" aria-label="משקל גוף בק״ג">
+        <button type="button" id="weightSave">שמור משקל</button>
+      </div>
+      <div class="row">
+        <label class="hint" for="photoInput">תמונה לשקילה הזו:</label>
+        <input id="photoInput" type="file" accept="image/*" aria-label="תמונה לשקילה">
+      </div>
+      <div class="weigh" id="curPhoto" hidden></div>
+    </section>
+
+    <section class="card" aria-labelledby="revH">
+      <h3 id="revH">סקירה שבועית</h3>
+      <div id="revBody"></div>
+    </section>
+    <section class="card" aria-labelledby="bfH">
+      <h3 id="bfH">אחוז שומן (הערכה)</h3>
+      <div class="num-in"><label class="hint" for="waistIn">היקף מותניים (ס״מ)</label><input id="waistIn" type="number" inputmode="decimal" step="0.5" placeholder="0" aria-label="היקף מותניים בס״מ"></div>
+      <div class="num-in"><label class="hint" for="neckIn">היקף צוואר (ס״מ)</label><input id="neckIn" type="number" inputmode="decimal" step="0.5" placeholder="0" aria-label="היקף צוואר בס״מ"></div>
+      <div class="num-in"><label class="hint" for="heightIn">גובה (ס״מ)</label><input id="heightIn" type="number" inputmode="numeric" placeholder="0" aria-label="גובה בס״מ"></div>
+      <div class="num-in"><label class="hint" for="ageIn">גיל</label><input id="ageIn" type="number" inputmode="numeric" placeholder="0" aria-label="גיל"></div>
+      <div class="num-in"><label class="hint" for="actSel">רמת פעילות</label><select id="actSel" aria-label="רמת פעילות"><option value="0">בחר</option><option value="1.2">יושבנית, כמעט בלי אימונים</option><option value="1.375">קלה–בינונית, 3–4 אימונים בשבוע</option><option value="1.55">בינונית–גבוהה, 5–6 אימונים בשבוע</option></select></div>
+      <div class="row"><button type="button" id="bfSave">שמור מדידה</button></div>
+      <div class="big" id="bfOut"></div>
+      <div class="hint" id="bfHint"></div>
+    </section>
+
+    <section class="card" aria-labelledby="bfChartH">
+      <h3 id="bfChartH">אחוז שומן לאורך זמן (הערכה)</h3>
+      <div id="bfChart"></div>
+    </section>
+
+    <section class="card" aria-labelledby="chartH">
+      <h3 id="chartH">משקל לאורך זמן</h3>
+      <div id="chart"></div>
+      <div class="hint">שקילות אחרונות עם תמונה:</div>
+      <div id="weighList" style="display:flex;flex-direction:column;gap:8px"></div>
+    </section>
+  </div>
+</div>
+
+<script>
+(function(){
+const GOAL=10000;
+const W={
+  A:{kind:"strength",tag:"💪 כוח",title:"סטריט וורקאוט A – כוח",dur:"כ-50 דקות",kcal:"1,850–2,050",ex:[
+    ["חימום: סיבובי כתפיים, תלייה, 5 מתח, 10 מקבילים","5 דק'"],["מתח","5×8"],["מקבילים","5×12–15"],["מתח צר (כפות אליך)","3×8"],
+    ["שכיבות סמיכה פייק","3×10"],["שכיבות סמיכה, רגליים מוגבהות","3×15"],["פרהאב: הרמת רגל ישרה, צדפה, גשר סטטי","3 סבבים"],
+    ["הרמות רגליים ישרות בתלייה","3×10"],["מתיחות","5 דק'"]]},
+  B:{kind:"strength",tag:"💪 כוח",title:"סטריט וורקאוט B – נפח וליבה",dur:"כ-40 דקות",kcal:"1,850–2,050",ex:[
+    ["חימום","5 דק'"],["סופרסט: מתח ואז מקבילים","4×(8+15)"],["מתח צר","3×8"],["שכיבות סמיכה פייק","3×12"],
+    ["פרהאב: הרמת רגל ישרה + החזקה, צדפה, הרמות עקבים","3 סבבים"],["מעגל בטן: L-sit, פלאנק, הרמות רגליים","3 סבבים"]]},
+  S1:{kind:"swim",tag:"🏊 שחייה",title:"שחייה 1 – אירובי רגוע",dur:"כ-850 מטר",kcal:"1,850–2,050",ex:[
+    ["חימום: 4 בריכות רגועות","100 מ'"],["נשימה: 6 בריכות, נשיפה רציפה","150 מ'"],["סט מרכזי: 10×50, קצב 2:05–2:15 ל-100, מנוחה 45–60 שנ'","500 מ'"],["שחרור: 2 בריכות","50 מ'"]]},
+  S2:{kind:"swim",tag:"🏊 שחייה",title:"שחייה 2 – חזרות ארוכות",dur:"כ-900 מטר",kcal:"1,850–2,050",ex:[
+    ["חימום: 4 בריכות","100 מ'"],["סט מרכזי: 6×75, מנוחה דקה","450 מ'"],["טכניקה: 4 בריכות, נשימה כל 3","100 מ'"],["שחרור: 2 בריכות","50 מ'"]]},
+  S3:{kind:"swim",tag:"🏊 שחייה",title:"שחייה 3 – אינטרוולים קלים",dur:"כ-450 מטר",kcal:"1,850–2,050",ex:[["חימום: 100 מ' רגוע","100 מ'"],["אינטרוולים: 6×25 קשה, 25–27 שנ' לכל 25 מ', מנוחה 45 שנ'","150 מ'"],["שחרור: 200 מ' רגוע","200 מ'"]]},
+  R1:{kind:"rest",tag:"🚶 מנוחה",title:"מנוחה: הליכה ופרהאב",dur:"הליכה + 15 דק'",kcal:"1,650–1,800",ex:[
+    ["הליכה רגועה, 40–60 דק' (קצב 11–13 דק' לק\"מ)","10,000 צעדים"],["הרמת רגל ישרה","3×12"],["צדפה","3×15"],["גשר סטטי","3×40 שנ'"]]},
+  R2:{kind:"rest",tag:"🚶 מנוחה",title:"מנוחה: הליכה בלבד",dur:"40–60 דק'",kcal:"1,650–1,800",ex:[["הליכה רגועה","10,000 צעדים"]]},
+  R3:{kind:"rest",tag:"🕯️ שבת",title:"שבת – מנוחה (במוצ״ש: רשות)",dur:"רשות, כ-20 דק'",kcal:"1,650–1,800",shabbat:true,ex:[["רשות במוצ״ש: הרמת רגל ישרה","3×12"],["צדפה","3×15"],["גשר סטטי","3×40 שנ'"],["מוביליטי ומתיחות","10 דק'"]]}
+};
+// weekday 0=Sunday. Times follow the semester A class schedule.
+const PLAN=[{w:"S1",time:"18:00",cls:"לימודים עד 17:45"},{w:"R1",time:"גמיש",cls:"לימודים עד 19:30"},{w:"S2",time:"12:30",cls:"לימודים עד 11:45"},
+  {w:"B",time:"18:00",cls:"אין לימודים"},{w:"R2",time:"לפני 18:00",cls:"זום 18:00–19:30"},{w:"R3",time:"הליכה",cls:"מנוחה – הליכה בלבד"},{w:"A",time:"18:30",cls:"מוצאי שבת"}];
+const OVERRIDE={"2026-11-07":{w:"A",time:"ערב",cls:"אין לימודים"}};
+const DN=["א","ב","ג","ד","ה","ו","ש"], DFULL=["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
+
+const iso=s=>String(s).replace(/\d[\d,.:]*\s*[–-]\s*\d[\d,.:]*/g,m=>"⁦"+m+"⁩");
+const pad=n=>String(n).padStart(2,"0");
+const key=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+// שבוע זוגי מתחילת התוכנית (יום שלישי 1.12.2026): שחייה 2 מוחלפת בשחייה 3 (אינטרוולים)
+const planFor=d=>{const o=OVERRIDE[key(d)];if(o)return o;const p=PLAN[d.getDay()];if(p.w==="S2"){const wk=Math.round((d-new Date(2026,11,1))/(7*864e5));if(wk%2===0)return Object.assign({},p,{w:"S3"})}return p};
+// התוכנית של היום, כולל החלפת אימון אם נבחרה לאותו יום
+const effPlan=d=>{const r=days[key(d)]||{};const b=planFor(d);return (r.swap&&W[r.swap])?Object.assign({},b,{w:r.swap}):b};
+const today=new Date(); today.setHours(12,0,0,0);
+const TK=key(today);
+let sel=new Date(today);
+const SK=()=>key(sel);
+const el=id=>document.getElementById(id);
+
+let days={};      // date key -> {steps, done, red, ex:{}, kcal, weight}
+let saveFn=null;  // (dateKey, obj, changedFields) => void
+
+function dayOk(d){
+  const r=days[key(d)]||{}; const p=W[effPlan(d).w];
+  if(p.shabbat) return true;
+  const walked=(r.steps||0)>=GOAL;
+  if(p.kind==="rest") return walked||!!r.done;
+  return !!r.done || (!!r.red && walked);
+}
+function streak(test){
+  let n=0, d=new Date(today);
+  if(!test(d)) d=addDays(d,-1);
+  while(n<400 && test(d)){n++; d=addDays(d,-1)}
+  return n;
+}
+
+// ---- IndexedDB: תמונות שקילה נשמרות בתוך הדפדפן/האפליקציה בלבד ----
+const DBN="eyal-plan-photos";
+function idb(){return new Promise((res,rej)=>{try{const q=indexedDB.open(DBN,1);q.onupgradeneeded=()=>q.result.createObjectStore("p");q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}catch(e){rej(e)}})}
+async function photoPut(k,blob){const db=await idb();return new Promise((res,rej)=>{const t=db.transaction("p","readwrite");t.objectStore("p").put(blob,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
+async function photoGet(k){try{const db=await idb();return await new Promise((res,rej)=>{const q=db.transaction("p","readonly").objectStore("p").get(k);q.onsuccess=()=>res(q.result||null);q.onerror=()=>rej(q.error)})}catch(e){return null}}
+function shrink(file){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);
+  img.onload=()=>{const s=Math.min(1,900/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(new Error("blob")),"image/jpeg",0.8)};
+  img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("img"))};img.src=u})}
+
+// ---- שבוע ומשקל ----
+function lastWeightBefore(d){for(let i=1;i<=21;i++){const r=days[key(addDays(d,-i))];if(r&&r.weight>0)return r.weight}return null}
+function weekSummary(vs){
+  let logged=0,intake=0,lastW=null;
+  for(let i=0;i<7;i++){const d=addDays(vs,i);const r=days[key(d)]||{};
+    if(r.kcal>0){logged++;intake+=r.kcal}
+    if(r.weight>0)lastW=r.weight}
+  const base=lastWeightBefore(vs);
+  return {logged,intake,deficit:logged*maintFor()-intake,avg:logged?Math.round(intake/logged):0,lastW,diff:(lastW!=null&&base!=null)?lastW-base:null};
+}
+function renderWeek(){
+  const vs=addDays(sel,-sel.getDay()), ve=addDays(vs,6), s=weekSummary(vs);
+  const fmt=n=>n.toLocaleString("he-IL");
+  const dfmt=n=>(n>0?"+":"")+fmt(n);
+  el("wsum").replaceChildren();
+  const cells=[
+    ["ימים שתיעדת קלוריות",s.logged+" / 7"],
+    ["סך קלוריות שנצרכו",s.logged?fmt(s.intake):"—"],
+    ["גרעון שבועי משוער",s.logged?"<b class=\""+(s.deficit>=0?"pos":"neg")+"\">"+dfmt(Math.round(s.deficit))+"</b>":"—"],
+    ["שינוי משקל בשבוע",s.diff==null?"—":"<b class=\""+(s.diff<=0?"pos":"neg")+"\">"+(s.diff>0?"+":"")+s.diff.toFixed(1)+" ק״ג</b>"]
+  ];
+  cells.forEach(([lbl,val])=>{const d=document.createElement("div");const v=document.createElement("b");
+    if(val.startsWith("<b")){v.innerHTML=val.replace(/^<b class="([^"]+)">(.*)<\/b>$/,(m,c,t)=>{v.className=c;return t})}else v.textContent=val;
+    const sp=document.createElement("span");sp.textContent=lbl;d.append(v,sp);el("wsum").appendChild(d)});
+  el("wsumH").textContent="סיכום שבועי – "+vs.getDate()+"."+(vs.getMonth()+1)+" עד "+ve.getDate()+"."+(ve.getMonth()+1);
+  el("wsumNote").textContent="הגרעון מחושב לפי תחזוקה של "+maintFor().toLocaleString("he-IL")+" קלוריות ליום"+(tdeeFromProfile()?" (מחושבת לפי הגיל, הגובה, המשקל והפעילות שהזנת)":" (ברירת מחדל, הזן גיל, גובה ורמת פעילות לחישוב מדויק)")+". מחושב כסכום לכל יום שתיעדת: תחזוקה פחות מה שאכלת. ימים שלא תיעדת לא נספרים. זו הערכה ולא מדד מדויק.";
+}
+
+function renderBFChart(){
+  const box=el("bfChart");
+  let h=0;for(const k of Object.keys(days).sort().reverse()){if(days[k].height>0){h=days[k].height;break}}
+  const pts=Object.keys(days).filter(k=>days[k].waist>0&&days[k].neck>0&&h>0).sort().slice(-60)
+    .map(k=>({k,v:bfNavy(days[k].waist,days[k].neck,h)})).filter(p=>isFinite(p.v));
+  box.replaceChildren();
+  if(pts.length<2){box.textContent=pts.length?"עוד מדידה אחת ותראה כאן גרף.":"עוד אין מדידות היקף. הזן מותניים, צוואר וגובה, והגרף יתחיל להתמלא.";return}
+  const VW=520,VH=200,P=30, ns="http://www.w3.org/2000/svg";
+  const vals=pts.map(p=>p.v), mn=Math.min(...vals)-0.5, mx=Math.max(...vals)+0.5;
+  const x=i=>P+i*(VW-2*P)/(pts.length-1);
+  const y=v=>VH-P-(v-mn)/(mx-mn)*(VH-2*P);
+  const svg=document.createElementNS(ns,"svg");
+  svg.setAttribute("viewBox","0 0 "+VW+" "+VH);svg.setAttribute("width","100%");svg.setAttribute("role","img");svg.setAttribute("aria-label","גרף אחוז שומן מוערך");
+  const poly=document.createElementNS(ns,"polyline");
+  poly.setAttribute("points",pts.map((p,i)=>x(i)+","+y(p.v)).join(" "));poly.setAttribute("fill","none");poly.setAttribute("style","stroke:var(--strength);stroke-width:2.5");svg.appendChild(poly);
+  pts.forEach((p,i)=>{const c=document.createElementNS(ns,"circle");c.setAttribute("cx",x(i));c.setAttribute("cy",y(p.v));c.setAttribute("r",4);c.setAttribute("style","fill:var(--swim)");
+    const t=document.createElementNS(ns,"title");t.textContent=p.k+": "+p.v.toFixed(1)+"%";c.appendChild(t);svg.appendChild(c)});
+  const txt=(s,xx,yy,anchor)=>{const t=document.createElementNS(ns,"text");t.setAttribute("x",xx);t.setAttribute("y",yy);t.setAttribute("text-anchor",anchor);t.textContent=s;svg.appendChild(t)};
+  txt(pts[0].k.slice(5)+"  "+pts[0].v.toFixed(1)+"%",P,VH-6,"start");
+  txt(pts[pts.length-1].k.slice(5)+"  "+pts[pts.length-1].v.toFixed(1)+"%",VW-P,VH-6,"end");
+  txt(mx.toFixed(1),4,P,"start");txt(mn.toFixed(1),4,VH-P,"start");
+  box.appendChild(svg);
+}
+function renderChart(){
+  const box=el("chart");
+  const pts=Object.keys(days).filter(k=>days[k].weight>0).sort().slice(-60).map(k=>({k,w:days[k].weight}));
+  box.replaceChildren();
+  if(pts.length<2){box.textContent=pts.length?"עוד שקילה אחת ותראה כאן גרף.":"עוד אין שקילות. הזן משקל בסוף יום, והגרף יתחיל להתמלא.";return}
+  const VW=520,VH=200,P=30, ns="http://www.w3.org/2000/svg";
+  const vals=pts.map(p=>p.w), mn=Math.min(...vals)-0.5, mx=Math.max(...vals)+0.5;
+  const x=i=>P+i*(VW-2*P)/(pts.length-1);
+  const y=v=>VH-P-(v-mn)/(mx-mn)*(VH-2*P);
+  const svg=document.createElementNS(ns,"svg");
+  svg.setAttribute("viewBox","0 0 "+VW+" "+VH);svg.setAttribute("width","100%");svg.setAttribute("role","img");svg.setAttribute("aria-label","גרף משקל");
+  const poly=document.createElementNS(ns,"polyline");
+  poly.setAttribute("points",pts.map((p,i)=>x(i)+","+y(p.w)).join(" "));poly.setAttribute("fill","none");poly.setAttribute("style","stroke:var(--swim);stroke-width:2.5");svg.appendChild(poly);
+  pts.forEach((p,i)=>{const c=document.createElementNS(ns,"circle");c.setAttribute("cx",x(i));c.setAttribute("cy",y(p.w));c.setAttribute("r",4);c.setAttribute("style","fill:var(--strength)");
+    const t=document.createElementNS(ns,"title");t.textContent=p.k+": "+p.w+" ק״ג";c.appendChild(t);svg.appendChild(c)});
+  const txt=(s,xx,yy,anchor)=>{const t=document.createElementNS(ns,"text");t.setAttribute("x",xx);t.setAttribute("y",yy);t.setAttribute("text-anchor",anchor);t.textContent=s;svg.appendChild(t)};
+  txt(pts[0].k.slice(5)+"  "+pts[0].w,P,VH-6,"start");
+  txt(pts[pts.length-1].k.slice(5)+"  "+pts[pts.length-1].w,VW-P,VH-6,"end");
+  txt(mx.toFixed(1),4,P,"start");txt(mn.toFixed(1),4,VH-P,"start");
+  box.appendChild(svg);
+}
+
+async function renderWeighList(){
+  const box=el("weighList"); box.replaceChildren();
+  const pts=Object.keys(days).filter(k=>days[k].weight>0).sort().reverse().slice(0,10);
+  for(const k of pts){
+    const row=document.createElement("div");row.className="weigh";
+    const img=document.createElement("img");img.alt="תמונה "+k;
+    const url=await photoGet(k).then(b=>b?URL.createObjectURL(b):null);
+    if(url){img.src=url}else{img.style.visibility="hidden"}
+    const txt=document.createElement("div");
+    const w=document.createElement("div");w.className="wt";w.textContent=days[k].weight+" ק״ג";
+    const d=document.createElement("div");d.className="wd";d.textContent=k;
+    txt.append(w,d);row.append(img,txt);box.appendChild(row);
+  }
+  if(!pts.length){const h=document.createElement("div");h.className="hint";h.textContent="עוד אין שקילות.";box.appendChild(h)}
+}
+
+async function renderCurPhoto(k){
+  const box=el("curPhoto");
+  const b=await photoGet(k);
+  if(!b){box.hidden=true;box.replaceChildren();return}
+  const img=document.createElement("img");img.alt="תמונה לשקילה "+k;img.src=URL.createObjectURL(b);
+  const t=document.createElement("div");t.className="wd";t.textContent="תמונה לשקילה של "+k;
+  box.replaceChildren(img,t);box.hidden=false;
+}
+
+// רצועת ימי השבוע (משמשת גם בעמוד היום וגם בעמוד התזונה)
+function buildStrip(wEl,lblEl){
+  wEl.replaceChildren();
+  const vs=addDays(sel,-sel.getDay());
+  lblEl.textContent="⁦"+vs.getDate()+"."+(vs.getMonth()+1)+" – "+addDays(vs,6).getDate()+"."+(addDays(vs,6).getMonth()+1)+"⁩";
+  for(let i=0;i<7;i++){const d=addDays(vs,i);const pw=W[effPlan(d).w];const b=document.createElement("button");b.type="button";
+    b.className="day"+(key(d)===TK?" is-today":"")+(key(d)===SK()?" is-sel":"");b.title=pw.title;b.setAttribute("aria-label",DFULL[i]+" "+d.getDate()+"."+(d.getMonth()+1)+": "+pw.title);
+    b.addEventListener("click",()=>{sel=new Date(d);render()});
+    const a=document.createElement("span");a.className="dn";a.textContent=DN[i];
+    const c=document.createElement("span");c.textContent=d.getDate()+"."+(d.getMonth()+1);
+    const dot=document.createElement("i");dot.className="dot k-"+pw.kind+(dayOk(d)?" ok":"");
+    b.append(a,c,dot);wEl.appendChild(b)}
+}
+function render(){
+  const p=effPlan(sel), w=W[p.w], r=days[SK()]||{}; const isToday=SK()===TK, future=sel>today;
+  const dayName=isToday?"היום":("יום "+DFULL[sel.getDay()]+" "+sel.getDate()+"."+(sel.getMonth()+1));
+  el("hello").textContent=(new Date().getHours()<12?"בוקר טוב":"היי")+", איל";
+  el("dateLbl").textContent="יום "+DFULL[today.getDay()]+", "+today.getDate()+"."+(today.getMonth()+1);
+  el("backToday").hidden=isToday;
+  el("previewNote").hidden=!future;
+  el("stepsH").textContent="צעדים – "+dayName;
+  el("kcalH").textContent="קלוריות – "+dayName;
+  el("logH").textContent="סוף יום – "+dayName;
+  const card=el("todayCard"); card.className="card today t-"+(r.red&&w.kind!=="rest"?"rest":w.kind);
+  el("tTag").textContent=r.red&&w.kind!=="rest"?"🚶 הוחלף להליכה":w.tag;
+  el("tTitle").textContent=r.red&&w.kind!=="rest"?"הליכה רגועה במקום "+w.title:w.title;
+  const meta=el("tMeta"); meta.replaceChildren();
+  [["🕒 ",p.time],["⏱ ",w.dur],["🎓 ",p.cls]].forEach(([i,t])=>{const s=document.createElement("span");s.textContent=i+t;meta.appendChild(s)});
+  const ul=el("tEx"); ul.replaceChildren();
+  const list=r.red&&w.kind!=="rest"?W.R2.ex:w.ex;
+  list.forEach((e,i)=>{const li=document.createElement("li");const lb=document.createElement("label");
+    const cb=document.createElement("input");cb.type="checkbox";cb.id="ex"+i;cb.checked=!!(r.ex&&r.ex[i]);
+    cb.disabled=future;cb.addEventListener("change",()=>{const k=SK();const cur=clone(k);cur.ex=Object.assign({},cur.ex,{[i]:cb.checked});commit(k,cur,["ex"])});
+    const sp=document.createElement("span");sp.textContent=iso(e[0]);const sr=document.createElement("span");sr.className="sr";sr.textContent=iso(e[1]);
+    lb.append(cb,sp,sr);li.appendChild(lb);
+    const lk=(r.red&&w.kind!=="rest"?"R2":p.w)+"|"+i; const lgv=(r.lg||{})[lk]||{};
+    const lgRow=document.createElement("div");lgRow.className="lgrow";
+    const wi=document.createElement("input");wi.type="number";wi.inputMode="decimal";wi.placeholder="ק״ג";wi.value=lgv.w||"";wi.disabled=future;wi.setAttribute("aria-label","משקל "+iso(e[0]));
+    const ri=document.createElement("input");ri.type="number";ri.inputMode="numeric";ri.placeholder="חזרות";ri.value=lgv.r||"";ri.disabled=future;ri.setAttribute("aria-label","חזרות "+iso(e[0]));
+    const saveLg=()=>{const k=SK();const c=clone(k);c.lg[lk]={w:Number(wi.value)||0,r:Number(ri.value)||0};commit(k,c,["lg"])};
+    wi.addEventListener("change",saveLg);ri.addEventListener("change",saveLg);
+    const pv=prevLog(lk,sel);const hint=document.createElement("span");hint.className="hint";hint.textContent=pv?"בפעם הקודמת: "+(pv.w?pv.w+" ק״ג":"")+(pv.r?" × "+pv.r:""):"";
+    lgRow.append(wi,ri,hint);if(list!==W.R2.ex)li.appendChild(lgRow);ul.appendChild(li)});
+  el("redDay").checked=!!r.red;el("redDay").disabled=future;
+  el("redDay").parentElement.hidden=w.kind==="rest";
+  el("skipDay").checked=!!r.skip; el("skipDay").disabled=future; el("skipRow").hidden=w.kind==="rest";
+  const btn=el("doneBtn");
+  btn.textContent=r.done?"✓ בוצע":(w.kind==="rest"?"סיימתי את ההליכה":"סיימתי את האימון");
+  btn.classList.toggle("isdone",!!r.done);btn.disabled=future;btn.hidden=future;
+  el("stepsInput").disabled=future;el("hit8k").disabled=future;
+  const si=el("stepsInput"); if(document.activeElement!==si) si.value=r.steps?r.steps:"";
+  const st=r.steps||0; el("stepsBar").style.width=Math.min(100,st/GOAL*100)+"%";
+  el("stepsHint").textContent=future?"הצעדים יתעדכנו באותו יום.":st>=GOAL?"✓ עברת את היעד":"נשארו "+(GOAL-st).toLocaleString("he-IL")+" צעדים ליעד. מתעדכן אוטומטית מהשעון.";
+  // סוף יום: קלוריות + משקל + תמונה
+  const ki=el("kcalInput"), wi=el("weightInput");
+  if(document.activeElement!==ki) ki.value=r.kcal>0?r.kcal:"";
+  if(document.activeElement!==wi) wi.value=r.weight>0?r.weight:"";
+  ki.disabled=future; wi.disabled=future; el("kcalSave").disabled=future; el("weightSave").disabled=future; el("photoInput").disabled=future;
+  el("logHint").textContent=future?"אפשר לתעד רק ביום עצמו או בימים שעברו.":(r.kcal>0?"נשמרו "+r.kcal.toLocaleString("he-IL")+" קלוריות ליום הזה.":"עוד לא תיעדת קלוריות ליום הזה.");
+  renderCurPhoto(SK());
+  // חלבון
+  const pi=el("proteinInput"); if(document.activeElement!==pi) pi.value=r.protein>0?r.protein:"";
+  pi.disabled=future; el("proteinSave").disabled=future;
+  el("proteinHint").textContent=future?"אפשר לתעד רק ביום עצמו או בימים שעברו.":(r.protein>0?"נשמרו "+r.protein+" גרם חלבון ליום הזה. יעד: 180–200.":"יעד: 180–200 גרם ליום.");
+  // החלפת אימון
+  el("swapSel").value=r.swap||""; el("swapSel").disabled=future;
+  [["waistIn",r.waist],["neckIn",r.neck],["heightIn",r.height],["ageIn",r.age]].forEach(([id,v])=>{const inp=el(id);if(document.activeElement!==inp)inp.value=v>0?v:"";inp.disabled=future});
+  el("actSel").value=r.act>0?String(r.act):"0"; el("actSel").disabled=future;
+  el("bfSave").disabled=future; renderBF(); renderBFChart(); renderReview();
+  // תזכורת שקילה: ביום ראשון, אם עוד לא נשקלת היום
+  const needW=today.getDay()===0&&!((days[TK]||{}).weight>0);
+  el("weighRemind").hidden=!needW;
+  el("weighRemindTxt").textContent="היום יום ראשון: זמן לשקילה השבועית שלך.";
+  // calories: maintenance ~2,200, cut of ~300-400; training days higher, low-step rest days lower
+  const training=w.kind!=="rest"&&!r.red&&!r.skip;
+  let big,why;const tips=[];
+  if(training){big="1,850–2,050";why=(w.kind==="swim"?"יום שחייה":"יום אימון כוח")+": תחזוקה כ-"+maintFor().toLocaleString("he-IL")+" פחות כ-300 עד 400, ועוד מה שהאימון שורף.";
+    tips.push("פחמימות לפני האימון ואחריו (אורז, פיתה, שיבולת שועל, פרי)");tips.push("לא להשאיר את רוב הקלוריות לסוף היום");}
+  else if(st>0&&st<6000&&(!isToday||new Date().getHours()>=20)&&!future){big="1,600–1,750";why="יום מנוחה עם פחות מ-6,000 צעדים.";}
+  else if(w.shabbat){big="1,650–1,800";why="שבת: יום מנוחה, בלי יעד צעדים. אימון הרשות במוצ״ש לא משנה את היעד.";}
+  else{big="1,650–1,800";why=(r.red&&w.kind!=="rest"?"האימון הוחלף להליכה, אז זה יעד של יום מנוחה.":"יום מנוחה עם הליכה.")+" אם תישאר מתחת ל-6,000 צעדים: 1,600–1,750.";}
+  tips.unshift("חלבון: 180–200 גרם");
+  el("kcalBig").textContent=iso(big)+" קלוריות";
+  el("kcalWhy").textContent=iso(why);
+  const kt=el("kcalTips");kt.replaceChildren();tips.forEach(t=>{const li=document.createElement("li");li.textContent=iso(t);kt.appendChild(li)});
+  // streaks
+  const ps=streak(dayOk), ss=streak(d=>((days[key(d)]||{}).steps||0)>=GOAL);
+  el("planStreak").textContent=ps;
+  el("stepStreak").textContent=ss;
+  const sun=addDays(today,-today.getDay()); let wk=0;
+  for(let i=0;i<7;i++){const d=addDays(sun,i);if(W[effPlan(d).w].kind!=="rest"&&(days[key(d)]||{}).done)wk++}
+  el("weekCount").textContent=wk+"/4";
+  el("feedback").textContent=feedback(ps,dayOk(today),w.kind);
+  // week strips (היום + תזונה)
+  buildStrip(el("week"),el("weekLbl"));
+  buildStrip(el("weekF"),el("weekLblF"));
+  el("backTodayF").hidden=isToday;
+  el("foodDayHint").textContent=isToday?"מתעד להיום":"מתעד ל-"+dayName;
+  renderWeek();
+  renderChart();
+  renderWeighList();
+}
+// דמות שגדלה לפי הרצף: תינוק → ילד → נער → בוגר → מתאמן
+function charSVG(d){
+  const s=Math.min(4,Math.floor(d/10));
+  const hr=[13,13,12,11,11][s], tw=[12,14,18,22,28][s], th=[8,12,18,24,28][s];
+  const aw=[3,3,4,5,6][s], legH=[0,0,10,11,12][s], headY=hr+4, bodyY=headY+hr+2, cx=30;
+  const skin="#f5d0a9", shirt=["#9ec3ff","#7fb2ff","#4f8cff","#2f6bf0","#1f4fc4"][s];
+  const x0=cx-tw/2, x1=cx+tw/2, ay=bodyY+th*0.35, hy=bodyY+th*0.75;
+  const legs=legH?`<line x1="${cx-tw/4}" y1="${bodyY+th}" x2="${cx-tw/4}" y2="${bodyY+th+legH}" stroke="#334" stroke-width="${aw}" stroke-linecap="round"/><line x1="${cx+tw/4}" y1="${bodyY+th}" x2="${cx+tw/4}" y2="${bodyY+th+legH}" stroke="#334" stroke-width="${aw}" stroke-linecap="round"/>`:"";
+  const badge=s===4?`<circle cx="${cx+tw/2-2}" cy="${bodyY+4}" r="4" fill="#ffcc4d"/>`:"";
+  return `<svg viewBox="0 0 60 70" width="44" height="51" aria-hidden="true">`+
+    `<circle cx="${cx}" cy="${headY}" r="${hr}" fill="${skin}"/>`+
+    `<circle cx="${cx-hr/3}" cy="${headY-1}" r="1.6" fill="#222"/><circle cx="${cx+hr/3}" cy="${headY-1}" r="1.6" fill="#222"/>`+
+    `<path d="M${cx-3} ${headY+hr/3} Q${cx} ${headY+hr/3+2.5} ${cx+3} ${headY+hr/3}" stroke="#222" stroke-width="1.2" fill="none" stroke-linecap="round"/>`+
+    legs+
+    `<rect x="${x0}" y="${bodyY}" width="${tw}" height="${th}" rx="6" fill="${shirt}"/>`+
+    `<line x1="${x0}" y1="${ay}" x2="${x0-8}" y2="${hy}" stroke="${shirt}" stroke-width="${aw+2}" stroke-linecap="round"/>`+
+    `<line x1="${x1}" y1="${ay}" x2="${x1+8}" y2="${hy}" stroke="${shirt}" stroke-width="${aw+2}" stroke-linecap="round"/>`+
+    `<rect x="${cx-tw/6}" y="${bodyY-1}" width="${tw/3}" height="4" rx="2" fill="${skin}"/>`+
+    `</svg>`;
+}
+function feedback(ps,okToday,kind){
+  if(okToday){ if(ps>=14) return "שבועיים ברצף. זה כבר הרגל, תמשיך ככה."; if(ps>=7) return "שבוע שלם ברצף! עמדת בכל מה שתכננת."; if(ps>=3) return ps+" ימים ברצף. הרצף נבנה."; return "היום סגור ✓ מחר ממשיכים."; }
+  if(ps>0) return kind==="rest"?"הרצף שלך "+ps+" ימים. 10,000 צעדים היום שומרים עליו.":"הרצף שלך "+ps+" ימים. האימון של היום שומר עליו.";
+  return "היום מתחילים רצף חדש.";
+}
+function clone(k){const r=days[k]||{};return {steps:r.steps||0,done:!!r.done,red:!!r.red,ex:Object.assign({},r.ex||{}),kcal:r.kcal||0,weight:r.weight||0,protein:r.protein||0,swap:r.swap||"",skip:!!r.skip,lg:Object.assign({},r.lg||{}),waist:r.waist||0,neck:r.neck||0,height:r.height||0,age:r.age||0,act:r.act||0}}
+// יומן משקל וחזרות: הפעם האחרונה שבוצע אותו תרגיל
+function prevLog(lk,from){for(let i=1;i<=120;i++){const d=addDays(from,-i);const v=((days[key(d)]||{}).lg||{})[lk];if(v&&(v.w||v.r))return {d:key(d),w:v.w,r:v.r}}return null}
+// נוסחת הצבא האמריקאי לגברים: אחוז שומן מהיקף מותניים, צוואר וגובה (ס"מ)
+function bfNavy(waist,neck,height){if(!(waist>neck&&neck>0&&height>0))return NaN;return 495/(1.0324-0.19077*Math.log10(waist-neck)+0.15456*Math.log10(height))-450}
+function latestMeasure(){const ks=Object.keys(days).filter(k=>days[k].waist>0&&days[k].neck>0).sort().reverse();if(!ks.length)return null;let height=0;for(const k of Object.keys(days).sort().reverse()){if(days[k].height>0){height=days[k].height;break}}if(!height)return null;const rec=days[ks[0]];return {k:ks[0],waist:rec.waist,neck:rec.neck,height}}
+// תחזוקה מחושבת לפי הפרופיל: נוסחת Mifflin-St Jeor לגבר כפול מקדם פעילות. בלי נתונים, נופלים ל-2,200
+function latestVal(f){for(const k of Object.keys(days).sort().reverse()){if(days[k][f]>0)return days[k][f]}return 0}
+function tdeeFromProfile(){const w=latestVal("weight"),h=latestVal("height"),a=latestVal("age"),f=latestVal("act");if(!(w>0&&h>0&&a>0&&f>0))return null;return Math.round((10*w+6.25*h-5*a+5)*f)}
+function maintFor(){return tdeeFromProfile()||2200}
+function renderBF(){const m=latestMeasure();const out=el("bfOut"),h=el("bfHint");if(!m){out.textContent="—";h.textContent="הזן היקף מותניים, היקף צוואר וגובה, ולחץ שמור מדידה.";return}const bf=bfNavy(m.waist,m.neck,m.height);out.textContent=bf.toFixed(1)+"%";h.textContent="נמדד ב-"+m.k+". הערכה בלבד (נוסחת הצבא האמריקאי לגברים, דיוק בערך ±3–4%)."}
+// סקירה שבועית: ממוצעים, השוואה לשבוע הקודם, והמלצות לפי הכללים שלנו
+function weekAvg(from,field){let s=0,n=0;for(let i=0;i<7;i++){const v=(days[key(addDays(from,-i))]||{})[field];if(v>0){s+=v;n++}}return n?s/n:null}
+function weeklyReview(){
+  const out=[];
+  const wNow=weekAvg(today,"weight"), wPrev=weekAvg(addDays(today,-7),"weight");
+  const kNow=weekAvg(today,"kcal");
+  const dw=(wNow!=null&&wPrev!=null)?wNow-wPrev:null;
+  if(wNow==null) out.push("אין שקילות השבוע. הוסף שקילה כדי לקבל סקירה של המשקל.");
+  else if(dw==null) out.push("משקל ממוצע השבוע: "+wNow.toFixed(1)+" ק״ג. עוד אין שבוע קודם להשוואה.");
+  else out.push("משקל ממוצע השבוע: "+wNow.toFixed(1)+" ק״ג ("+(dw>0?"+":"")+dw.toFixed(1)+" מהשבוע הקודם)");
+  if(kNow!=null) out.push("קלוריות ממוצעות שתועדו: "+Math.round(kNow)+" (יעד בתכנון כ-1,800 בממוצע)");
+  let done=0,train=0;
+  for(let i=0;i<7;i++){const d=addDays(today,-i);if(W[effPlan(d).w].kind!=="rest"){train++;if((days[key(d)]||{}).done)done++}}
+  out.push("אימונים שהושלמו: "+done+" מתוך "+train);
+  let liftLogged=0,liftUp=0;
+  for(let i=0;i<7;i++){const d=addDays(today,-i);const lg=(days[key(d)]||{}).lg||{};
+    Object.keys(lg).forEach(lk=>{const v=lg[lk];if(!(v&&v.w>0))return;liftLogged++;const pv=prevLog(lk,d);if(pv&&pv.w&&v.w>pv.w)liftUp++})}
+  if(liftLogged) out.push("תרגילים שתועדו השבוע: "+liftLogged+", מתוכם "+liftUp+" עם משקל גבוה מהפעם הקודמת.");
+  const rec=[];
+  if(dw!=null&&dw>=0&&kNow!=null&&kNow>1750) rec.push("המשקל לא ירד והקלוריות מעל היעד. להוריד כ-150 קלוריות בימי המנוחה.");
+  if(dw!=null&&dw<=-0.3) rec.push("הירידה בקצב טוב. אין צורך לשנות.");
+  if(liftLogged>0&&liftUp===0) rec.push("אין התקדמות בכוח השבוע. להעלות משקל או חזרה באחד התרגילים.");
+  if(!rec.length) rec.push("אין שינוי מומלץ השבוע. ממשיכים כמו עד עכשיו.");
+  return out.concat(["המלצה:"],rec);
+}
+function renderReview(){const box=el("revBody");box.replaceChildren();weeklyReview().forEach(t=>{const d=document.createElement("div");d.className="hint";d.style.marginTop="6px";d.textContent=t;box.appendChild(d)})}
+function commit(k,obj,fields){days[k]=obj;render();if(saveFn)saveFn(k,obj,fields)}
+
+// אפשרויות החלפת אימון
+{const SW=el("swapSel");[["","כמתוכנן"],["A","💪 כוח A – סטריט וורקאוט"],["B","💪 כוח B – נפח וליבה"],["S1","🏊 שחייה 1 – אירובי רגוע"],["S2","🏊 שחייה 2 – חזרות ארוכות"],["S3","🏊 שחייה 3 – אינטרוולים קלים"],["R1","🚶 הליכה + פרהאב"],["R2","🚶 הליכה בלבד"]].forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;SW.appendChild(o)});
+  SW.addEventListener("change",()=>{const k=SK();const c=clone(k);c.swap=SW.value;commit(k,c,["swap"])});}
+el("proteinSave").addEventListener("click",()=>{const v=Math.max(0,Math.round(Number(el("proteinInput").value)||0));const k=SK();const c=clone(k);c.protein=v;commit(k,c,["protein"])});
+el("weighGo").addEventListener("click",()=>{showPage("progress");setTimeout(()=>el("weightInput").focus(),50)});
+el("bfSave").addEventListener("click",()=>{const k=SK();const c=clone(k);c.waist=Number(el("waistIn").value)||0;c.neck=Number(el("neckIn").value)||0;c.height=Number(el("heightIn").value)||0;c.age=Number(el("ageIn").value)||0;c.act=Number(el("actSel").value)||0;commit(k,c,["waist","neck","height","age","act"])});
+el("doneBtn").addEventListener("click",()=>{const k=SK();const c=clone(k);c.done=!c.done;
+  // "בוצע" מסמן (או מבטל) את כל התרגילים ברשימה, בדיוק כמו לחיצה על כל אחד
+  const p=W[effPlan(sel).w];const list=(c.red&&p.kind!=="rest")?W.R2.ex:p.ex;
+  list.forEach((_,i)=>{c.ex[i]=c.done});
+  commit(k,c,["done","ex"])});
+el("backToday").addEventListener("click",()=>{sel=new Date(today);render()});
+el("prevW").addEventListener("click",()=>{sel=addDays(sel,-7);render()});
+el("nextW").addEventListener("click",()=>{sel=addDays(sel,7);render()});
+el("prevWF").addEventListener("click",()=>{sel=addDays(sel,-7);render()});
+el("nextWF").addEventListener("click",()=>{sel=addDays(sel,7);render()});
+el("backTodayF").addEventListener("click",()=>{sel=new Date(today);render()});
+el("redDay").addEventListener("change",e=>{const k=SK();const c=clone(k);c.red=e.target.checked;commit(k,c,["red"])});
+el("skipDay").addEventListener("change",e=>{const k=SK();const c=clone(k);c.skip=e.target.checked;commit(k,c,["skip"])});
+el("hit8k").addEventListener("click",()=>{const k=SK();const c=clone(k);c.steps=Math.max(c.steps,GOAL);commit(k,c,["steps"])});
+let tmr=null;
+el("stepsInput").addEventListener("input",e=>{clearTimeout(tmr);const v=Math.max(0,parseInt(e.target.value,10)||0);
+  const k=SK();tmr=setTimeout(()=>{const c=clone(k);c.steps=v;commit(k,c,["steps"])},700)});
+
+el("kcalSave").addEventListener("click",()=>{const v=Math.max(0,Math.round(Number(el("kcalInput").value)||0));
+  const k=SK();const c=clone(k);c.kcal=v;commit(k,c,["kcal"])});
+el("weightSave").addEventListener("click",()=>{const v=parseFloat(String(el("weightInput").value).replace(",","."));
+  if(!(v>0)){note("כתוב משקל תקין, למשל 87.4");return}
+  const k=SK();const c=clone(k);c.weight=Math.round(v*10)/10;commit(k,c,["weight"])});
+el("photoInput").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0]; if(!f) return;
+  try{const b=await shrink(f);await photoPut(SK(),b);renderCurPhoto(SK());renderWeighList();note("")}
+  catch(err){note("לא הצלחתי לשמור את התמונה. נסה תמונה אחרת.")}
+  e.target.value="";});
+
+// ---- מעבר בין עמודים ----
+function showPage(p){
+  ["today","food","progress"].forEach(id=>{el("pg-"+id).classList.toggle("on",id===p)});
+  document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.p===p?"true":"false"));
+  try{localStorage.setItem("eyal-plan-page",p)}catch(e){}
+  window.scrollTo(0,0);
+}
+document.querySelectorAll(".tabs button").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.p)));
+{ let p="today"; try{p=localStorage.getItem("eyal-plan-page")||"today"}catch(e){} showPage(p); }
+
+// ---- storage: browser cache + Google Sheet (Apps Script) ----
+// כתובת ה-Web App של Apps Script
+const SCRIPT_URL="https://script.google.com/macros/s/AKfycbx2nc1yCN0riapsuQv5Os_y_5mpikBT6myddhv_96m1nNmNlBD7Np_NkP8Jt4gC4lUsJg/exec";
+const LS="eyal-plan-days", LQ="eyal-plan-queue";
+const note=t=>{const n=el("storeNote");if(!t){n.hidden=true;return}n.textContent=t;n.hidden=false};
+const lsGet=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||"null")||d}catch(e){return d}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+// ---- Firebase (Auth + Firestore): נשאר לא פעיל עד שממלאים את ה-config מ-Firebase Console ----
+const FIREBASE_CONFIG={apiKey:"AIzaSyCAQllQuGQKnFW7EKOdUkGsKLC98n25QKU",authDomain:"gyming-3b2e2.firebaseapp.com",projectId:"gyming-3b2e2",storageBucket:"gyming-3b2e2.firebasestorage.app",messagingSenderId:"710946658138",appId:"1:710946658138:web:1514240315de42d23c8563"};
+const FB_READY=FIREBASE_CONFIG.apiKey!=="YOUR_API_KEY";
+let Store=null;
+if(FB_READY){
+  firebase.initializeApp(FIREBASE_CONFIG);
+  const fbAuth=firebase.auth(), fbDb=firebase.firestore();
+  const FIELDS=["steps","done","red","ex","kcal","weight","protein","swap","skip","lg","waist","neck","height","age","act"];
+  Store={
+    signIn(){return fbAuth.signInWithPopup(new firebase.auth.GoogleAuthProvider())},
+    uid(){return fbAuth.currentUser?fbAuth.currentUser.uid:null},
+    token(){return fbAuth.currentUser?fbAuth.currentUser.getIdToken():Promise.resolve(null)},
+    onAuth(cb){return fbAuth.onAuthStateChanged(cb)},
+    async load(){
+      const snap=await fbDb.collection("users").doc(this.uid()).collection("days").get();
+      const out={};
+      snap.forEach(d=>{const v=d.data();out[d.id]={steps:v.steps||0,done:!!v.done,red:!!v.red,ex:v.ex||{},kcal:v.kcal===undefined?null:v.kcal,weight:v.weight===undefined?null:v.weight,protein:v.protein||0,swap:v.swap||"",skip:!!v.skip,lg:v.lg||{},waist:v.waist||0,neck:v.neck||0,height:v.height||0,age:v.age||0,act:v.act||0}});
+      return out;
+    },
+    async save(date,fields){
+      const data={};FIELDS.forEach(k=>{if(k in fields)data[k]=fields[k]});
+      data.updatedAt=firebase.firestore.FieldValue.serverTimestamp();
+      await fbDb.collection("users").doc(this.uid()).collection("days").doc(date).set(data,{merge:true});
+    }
+  };
+}
+const configured=FB_READY||SCRIPT_URL.startsWith("https://");
+days=lsGet(LS,{}); render();
+let queue=lsGet(LQ,{});   // date -> {changed fields only}
+async function flush(){
+  if(!configured) return;
+  const keys=Object.keys(queue); if(!keys.length) return;
+  if(FB_READY){
+    if(!Store.uid()){note("התחבר עם Google כדי לשמור לענן. הנתונים נשמרים בטלפון בינתיים.");return}
+    for(const k of keys){
+      try{ await Store.save(k,queue[k]); delete queue[k]; lsSet(LQ,queue); }
+      catch(e){ note("השמירה לענן נכשלה. ננסה שוב אוטומטית."); return; }
+    }
+    note(""); return;
+  }
+  for(const k of keys){
+    try{
+      const body=Object.assign({date:k},queue[k]);
+      const r=await fetch(SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)});
+      const j=await r.json(); if(!j.ok) throw new Error(j.error||"save");
+      delete queue[k]; lsSet(LQ,queue);
+    }catch(e){ note("אין חיבור לגיליון כרגע. הנתונים שמורים בטלפון ויישלחו אוטומטית."); return; }
+  }
+  note("");
+}
+saveFn=(k,o,fields)=>{lsSet(LS,days);const p=queue[k]||{};fields.forEach(f=>p[f]=o[f]);queue[k]=p;lsSet(LQ,queue);clearTimeout(saveFn.t);saveFn.t=setTimeout(flush,600)};
+// כפתור כניסה עם Google, מוצג רק כשאין משתמש מחובר
+function showLogin(show){
+  let b=document.getElementById("fbLogin");
+  if(!show){ if(b) b.hidden=true; return; }
+  if(!b){
+    b=document.createElement("button"); b.id="fbLogin"; b.type="button";
+    b.textContent="התחבר עם Google לשמירה בענן";
+    b.style.cssText="position:fixed;bottom:16px;left:16px;right:16px;z-index:50;padding:14px;border-radius:14px;border:0;background:#5ad18a;color:#0e141c;font-weight:700;font-size:16px";
+    b.addEventListener("click",()=>{Store.signIn().catch(()=>note("הכניסה נכשלה, נסה שוב"))});
+    document.body.appendChild(b);
+  }
+  b.hidden=false;
+}
+async function pull(){
+  if(FB_READY){
+    if(!Store.uid()){ showLogin(true); return; }
+    showLogin(false);
+    try{
+      const srv=await Store.load();
+      const merged={};
+      Object.keys(srv).forEach(k=>merged[k]=srv[k]);
+      Object.keys(queue).forEach(k=>{merged[k]=Object.assign({},merged[k]||{},queue[k])});
+      days=merged; lsSet(LS,days); render(); flush();
+    }catch(e){ note("לא הצלחתי לטעון מהענן. מוצגים הנתונים השמורים בטלפון."); }
+    return;
+  }
+  if(!configured){note("עוד לא חיברת את הגיליון: הנתונים נשמרים רק בטלפון הזה. ראה README.");return}
+  try{
+    const r=await fetch(SCRIPT_URL); const j=await r.json();
+    if(!j.ok) throw new Error(j.error);
+    const merged={}; const srv=j.days||{};
+    Object.keys(srv).forEach(k=>merged[k]=Object.assign({},srv[k]));
+    Object.keys(queue).forEach(k=>{const p=Object.assign({},queue[k]);merged[k]=Object.assign({},merged[k]||{},p)});
+    days=merged; lsSet(LS,days); render(); flush();
+  }catch(e){ note("לא הצלחתי לטעון מהגיליון. מוצגים הנתונים השמורים בטלפון."); }
+}
+if(FB_READY){ Store.onAuth(u=>{ if(u){ pull(); } else { showLogin(true); } }); }
+else { pull(); }
+// ---- התראות דחיפה (Web Push) ----
+const VAPID_PUBLIC="BFkRMg3MyuckUAgQeoRqtM10Sane__UQGvgNrtazcC-j6Y5VBOBZhojxv6j7Hg65OASZOxRwmSwE3MeJ8UH2nTM";
+function b64ToU8(s){const p="=".repeat((4-s.length%4)%4);const raw=atob((s+p).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(raw,c=>c.charCodeAt(0))}
+async function enablePush(){
+  if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){note("הדפדפן הזה לא תומך בהתראות. באייפון: הוסף את האתר למסך הבית.");return}
+  if(!FB_READY||!Store.uid()){note("התחבר עם Google כדי לאשר התראות.");return}
+  const perm=await Notification.requestPermission();
+  if(perm!=="granted"){note("ההתראות לא אושרו.");return}
+  const reg=await navigator.serviceWorker.register("/sw.js");
+  await navigator.serviceWorker.ready;
+  const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToU8(VAPID_PUBLIC)});
+  const token=await Store.token();
+  const r=await fetch("/.netlify/functions/subscribe",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify(sub.toJSON())});
+  if(r.ok)el("pushCard").hidden=true;
+  const detail=r.ok?"":" ("+r.status+": "+(await r.text()).slice(0,140)+")";
+  note(r.ok?"ההתראות הופעלו. תקבל תזכורת ביום ראשון ב-07:00.":"לא הצלחתי לשמור את ההתראות."+detail);
+}
+el("pushOn").addEventListener("click",()=>{enablePush().catch(()=>note("הפעלת ההתראות נכשלה."))});
+(async()=>{try{if(!("serviceWorker" in navigator))return;const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();if(sub)el("pushCard").hidden=true}catch(e){}})();
+window.addEventListener("online",flush);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){pull()}});
+})();
+</script>
+</body>
+</html>
